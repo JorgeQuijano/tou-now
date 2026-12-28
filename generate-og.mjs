@@ -14,7 +14,7 @@ import { currentState, PERIOD_LABEL } from './og-period.mjs';
 const W = 1200, H = 630;
 
 // Hardcoded rates — keep in sync with app.js
-const RATES = { off: 9.6, mid: 15.7, on: 24.1 };
+const RATES = { off: 9.1, mid: 14.6, on: 18.9 };
 
 // Color per period
 const COLORS = {

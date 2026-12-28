@@ -15,7 +15,7 @@ automatically when the period changes (e.g. Mid-Peak → On-Peak at 11 AM).
 - **Today's timeline** — color-coded 24-hour chart with period-tinted bands, color-blind-safe patterns (dotted off / striped mid / solid on), 3-hour axis ticks, "Now" badge, and in-band labels (OFF-PEAK / MID-PEAK / ON-PEAK)
 - **Period-flip micro-animation** — subtle pulse on the hero and tip line when the period changes (respects `prefers-reduced-motion`)
 - **Share button** — native Web Share API on mobile, clipboard fallback on desktop, with period-aware copy
-- **Rates-freshness notice** — soft amber banner appears within 14 days of an OEB rate refresh (May 1 / Nov 1) and when `RATES_LAST_UPDATED` is over 8 months old
+- **Rates-freshness notice** — soft amber banner appears within 14 days of an OEB rate refresh (November 1) and when `RATES_LAST_UPDATED` is over 8 months old
 - **OG image** — static 1200×630 card for Twitter / iMessage / Discord / Slack link previews
 - **Theme selector** — system / light / dark (persisted in localStorage)
 - **No build step** — pure HTML/CSS/JS. Loads instantly.
@@ -26,27 +26,28 @@ The OEB RPP-TOU thresholds are hardcoded:
 
 | Period  | Summer weekdays (May 1 – Oct 31)  | Winter weekdays (Nov 1 – Apr 30) | Weekends / holidays |
 |---------|----------------------------------|----------------------------------|---------------------|
-| On-Peak | 11 AM – 5 PM                     | 5 PM – 9 PM                      | —                   |
-| Mid-Peak| 7–11 AM, 5–9 PM                  | 11 AM – 5 PM                     | —                   |
+| On-Peak | 11 AM – 5 PM                     | 7–11 AM, 5–7 PM                  | —                   |
+| Mid-Peak| 7–11 AM, 5–7 PM                  | 11 AM – 5 PM                     | —                   |
 | Off-Peak| All other hours                  | All other hours                  | All day             |
 
-Season flips on **May 1** and **November 1**, which is also when the OEB updates the
-**prices**.
+The season flips on **May 1** and **November 1**. The OEB sets the
+**prices** once a year, on November 1. The hours above took effect on
+November 1, 2026.
 
 ## Updating prices
 
 The current ¢/kWh numbers and the freshness sentinel live at the top of `app.js`:
 
 ```js
-const RATES = { off: 9.6, mid: 15.7, on: 24.1 };
-const RATES_LAST_UPDATED = '2026-07-03';   // bump this every time you bump RATES
-const RATE_REFRESH_DATES = ['05-01', '11-01'];  // when the freshness banner appears
+const RATES = { off: 9.1, mid: 14.6, on: 18.9 };
+const RATES_LAST_UPDATED = '2026-12-28';   // bump this every time you bump RATES
+const RATE_REFRESH_DATES = ['11-01'];  // when the freshness banner appears
 ```
 
-Update them whenever the OEB publishes new rates (typically **May 1** and **Nov 1**):
+Update them when the OEB publishes new rates (on **November 1**):
 
 1. Pull the latest from
-   <https://www.oeb.ca/electricity/policies-and-directives/regulated-price-plan-electricity-rates>.
+   <https://oeb.ca/consumer-information-and-protection/electricity-rates>.
 2. Edit `RATES` and `RATES_LAST_UPDATED` in `app.js`, push, done — no build, no cache.
 3. The freshness banner will appear within 14 days of the next refresh window and remind any
    user with the tab open to verify against the source.

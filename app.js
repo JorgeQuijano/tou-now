@@ -1,7 +1,7 @@
 /* tou-now — Ontario Time-of-Use live indicator
  * - All time math uses America/Toronto (OEB billing time).
  * - Rates are hardcoded from the latest OEB RPP TOU schedule.
- *   Update RATES next on the OEB's Nov 1 / May 1 rate change.
+ *   Update RATES next on the OEB's November 1 rate change.
  */
 
 // ---------- CONFIG ----------
@@ -18,22 +18,24 @@ const SUMMER_FIRST = { month: 4, day: 1 };  // May 1
 const WINTER_FIRST = { month: 10, day: 1 }; // Nov 1
 const SUMMER_LAST  = { month: 9, day: 31 }; // Oct 31 (last summer day)
 
-// 2026/2027 OEB TOU prices (¢/kWh) — placeholder; refresh on the next OEB rate change.
-// See README.md for the update procedure.
+// OEB TOU prices effective November 1, 2026 (¢/kWh).
+// Source: London Hydro electricity rates page. See README.md.
+// The OEB sets RPP prices once a year, on November 1.
 const RATES = {
-  off: 9.6,   // off-peak
-  mid: 15.7,  // mid-peak
-  on:  24.1,  // on-peak
+  off: 9.1,   // off-peak
+  mid: 14.6,  // mid-peak
+  on:  18.9,  // on-peak
 };
 
 // The date these rates were last verified against an OEB source. Update this
 // when you bump RATES — it powers the "rates may be stale" notice.
-const RATES_LAST_UPDATED = '2026-07-03';
+const RATES_LAST_UPDATED = '2026-12-28';
 
-// Ontario TOU rates refresh twice a year (May 1, Nov 1). Show a soft reminder
-// when we're within 14 days of the next refresh window so users know to check
+// Ontario TOU rates refresh once a year (November 1). The season hours
+// still flip on May 1 and November 1. Show a soft reminder when we're
+// within 14 days of the next refresh window so users know to check
 // the source if they're planning around the price.
-const RATE_REFRESH_DATES = ['05-01', '11-01'];
+const RATE_REFRESH_DATES = ['11-01'];
 const FRESHNESS_WINDOW_DAYS = 14;
 
 const PERIOD_LABEL = { off: 'Off-Peak', mid: 'Mid-Peak', on: 'On-Peak' };
@@ -49,20 +51,92 @@ const fmt12 = (h, m = 0) => {
 const fmtMoney = n => `${n.toFixed(2)} ¢/kWh`;
 
 // ---------- SCHEDULE ----------
+// ---------- TOU HOLIDAY PRICING DAYS ----------
+// Weekends and OEB holidays are off-peak all day. If a holiday falls
+// on a weekend, the next weekday that is not also a holiday gets
+// holiday prices all day (OEB holiday schedule rule). Calendar math
+// uses UTC dates only, as a calendar tool. UTC is not a time zone here.
+const _DAY_MS = 86_400_000;
+const _calKey = ms => {
+  const d = new Date(ms);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+};
+const _nthMonday = (y, m, n) => { // m is 0-indexed; n is 1-indexed
+  let seen = 0;
+  for (let day = 1; day <= 31; day++) {
+    if (new Date(Date.UTC(y, m, day)).getUTCDay() === 1 && ++seen === n) return day;
+  }
+  return 0;
+};
+const _easterSunday = y => { // Gregorian computus; returns ms at UTC midnight
+  const a = y % 19, b = (y / 100) | 0, c = y % 100, d = (b / 4) | 0, e = b % 4;
+  const f = ((b + 8) / 25) | 0, g = ((b - f + 1) / 3) | 0;
+  const h = (19 * a + b - d - e - g + 15) % 30;
+  const i = (c / 4) | 0, k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const mm = ((a + 11 * h + 22 * l) / 451) | 0;
+  const month = ((h + l - 7 * mm + 114) / 31) | 0; // 1-indexed month
+  const day = ((h + l - 7 * mm + 114) % 31) + 1;
+  return Date.UTC(y, month - 1, day);
+};
+const _holidayCache = {};
+function touHolidayPricingDays(y) {
+  if (_holidayCache[y]) return _holidayCache[y];
+  let victoria = 0; // the one Monday in May 18-24
+  for (let day = 24; day >= 18; day--) {
+    if (new Date(Date.UTC(y, 4, day)).getUTCDay() === 1) { victoria = day; break; }
+  }
+  const actual = [
+    Date.UTC(y, 0, 1),                     // New Year's Day
+    Date.UTC(y, 1, _nthMonday(y, 1, 3)),   // Family Day
+    _easterSunday(y) - 2 * _DAY_MS,        // Good Friday
+    Date.UTC(y, 4, victoria),              // Victoria Day
+    Date.UTC(y, 6, 1),                     // Canada Day
+    Date.UTC(y, 7, _nthMonday(y, 7, 1)),   // Civic Holiday
+    Date.UTC(y, 8, _nthMonday(y, 8, 1)),   // Labour Day
+    Date.UTC(y, 9, _nthMonday(y, 9, 2)),   // Thanksgiving
+    Date.UTC(y, 11, 25),                   // Christmas Day
+    Date.UTC(y, 11, 26),                   // Boxing Day
+  ].sort((x, z) => x - z);
+  const actualKeys = new Set(actual.map(_calKey));
+  const claimed = new Set();
+  for (const h of actual) {
+    let d = h;
+    const dow = new Date(d).getUTCDay();
+    if (dow === 6) d += 2 * _DAY_MS;       // Sat -> Mon
+    else if (dow === 0) d += _DAY_MS;      // Sun -> Mon
+    for (;;) {
+      const wd = new Date(d).getUTCDay();
+      const key = _calKey(d);
+      if (wd !== 0 && wd !== 6 && !claimed.has(key) && !(actualKeys.has(key) && d !== h)) break;
+      d += _DAY_MS;
+    }
+    claimed.add(_calKey(d));
+  }
+  _holidayCache[y] = claimed;
+  return claimed;
+}
+function isTOUHoliday(y, monthIndex, day) {
+  if (!Number.isFinite(y) || !Number.isFinite(monthIndex) || !Number.isFinite(day)) return false;
+  return touHolidayPricingDays(y).has(_calKey(Date.UTC(y, monthIndex, day)));
+}
+
 /** Build the 24 periods for a single calendar day in America/Toronto.
  *  Returns array of { hour, period } where hour = 0..24.
  *  hour 24 = end of day (used as chart right edge).
  */
-function buildDaySegments(isWeekend, isSummer) {
-  // Decide weekday thresholds
+function buildDaySegments(isAllOff, isSummer) {
+  // Decide weekday thresholds. Effective November 1, 2026 (OEB RPP):
+  //   Summer: on 11-17, mid 7-11 and 17-19
+  //   Winter: on 7-11 and 17-19, mid 11-17
+  //   Off-peak is all other weekday hours (7 PM - 7 AM).
   let on = [], mid = [];
-  if (isWeekend) {
+  if (isAllOff) {
     // all off-peak
   } else if (isSummer) {
     on  = [[11, 17]];
-    mid = [[7, 11], [17, 21]];
+    mid = [[7, 11], [17, 19]];
   } else {
-    on  = [[17, 21]];
+    on  = [[7, 11], [17, 19]];
     mid = [[11, 17]];
   }
 
@@ -93,6 +167,7 @@ function currentPeriodFor(now) {
   // Weekend check in Toronto
   const wkParts = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: TZ }).format(date);
   const isWeekend = wkParts === 'Saturday' || wkParts === 'Sunday';
+  const isHoliday = isTOUHoliday(parts.year, parts.monthIndex, parts.day);
 
   // Season check (May 1 inclusive → Oct 31 inclusive = summer; Nov 1 → Apr 30 = winter).
   // OEB wraps winter across year boundary, so check two ranges.
@@ -102,7 +177,7 @@ function currentPeriodFor(now) {
   const isSummer = afterSummerStart && onOrBeforeSummerEnd;
   // winter is everything else (Nov 1 – Apr 30 inclusive)
 
-  const segs = buildDaySegments(isWeekend, isSummer);
+  const segs = buildDaySegments(isWeekend || isHoliday, isSummer);
   // Find current segment by hour
   let current = segs.find(s => hour >= s.start && hour < s.end);
   if (!current) current = segs[segs.length - 1];
@@ -127,7 +202,8 @@ function currentPeriodFor(now) {
     const tAfterSummerStart = (tM > SUMMER_FIRST.month) || (tM === SUMMER_FIRST.month && tD >= SUMMER_FIRST.day);
     const tOnOrBeforeSummerEnd = (tM < SUMMER_LAST.month) || (tM === SUMMER_LAST.month && tD <= SUMMER_LAST.day);
     const tIsSummer = tAfterSummerStart && tOnOrBeforeSummerEnd;
-    const tSegs = buildDaySegments(tIsWeekend, tIsSummer);
+    const tIsHoliday = isTOUHoliday(tParts.year, tParts.monthIndex, tParts.day);
+    const tSegs = buildDaySegments(tIsWeekend || tIsHoliday, tIsSummer);
     const first = tSegs[0];
     const nextName = PERIOD_LABEL[first.period];
     if (first.period === 'off') {
@@ -147,6 +223,7 @@ function currentPeriodFor(now) {
     nextAt: nextAt, // absolute hour-of-week (raw)
     segmentsToday: segs,
     isWeekend,
+    isHoliday,
     isSummer,
   };
 }
@@ -194,7 +271,8 @@ function buildTip(now, current, segments) {
   const nextSeg = segments.find(s => s.start >= parts.hour + parts.minute/60 && s.period !== current.period);
   const timeStr = fmt12(parts.hour, parts.minute);
   if (current === 'off') {
-    const txt = currentPeriodFor(now).isWeekend ? TIPS.off.base_weekend : TIPS.off.base;
+    const infoNow = currentPeriodFor(now);
+    const txt = (infoNow.isWeekend || infoNow.isHoliday) ? TIPS.off.base_weekend : TIPS.off.base;
     const h = parts.hour + parts.minute/60;
     // If we're late in the day and off-peak is wrapping, show "until X AM" wording.
     if (nextSeg && nextSeg.start !== 7 && nextSeg.start !== 0) {
@@ -817,7 +895,7 @@ function renderRatesFreshness() {
   let body = null;
   if (monthsOld >= 8) {
     const mmdd = `${String(updated.getMonth() + 1).padStart(2,'0')}-${String(updated.getDate()).padStart(2,'0')}`;
-    body = `Rates were last verified on <strong>${mmdd}</strong>. OEB typically updates twice yearly — confirm against the <a href="https://www.londonhydro.com/accounts-services/electricity-rates" target="_blank" rel="noopener">London Hydro source</a>.`;
+    body = `Rates were last verified on <strong>${mmdd}</strong>. The OEB sets rates once a year, on November 1 — confirm against the <a href="https://www.londonhydro.com/accounts-services/electricity-rates" target="_blank" rel="noopener">London Hydro source</a>.`;
   } else if (daysUntil <= FRESHNESS_WINDOW_DAYS) {
     const fmt = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: TZ });
     const mm = future.getMonth() + 1;

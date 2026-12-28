@@ -48,7 +48,7 @@
         <span class="period-label">Off-Peak</span>
       </p>
       <div class="rate">
-        <span class="rate-amount">9.60</span>
+        <span class="rate-amount">9.10</span>
         <span class="rate-unit">¢/kWh</span>
       </div>
       <p class="hero-secondary">
@@ -150,15 +150,15 @@
             <tr><th>Period</th><th>Summer weekdays<br><small>(May 1 – Oct 31)</small></th><th>Winter weekdays<br><small>(Nov 1 – Apr 30)</small></th><th>Weekends &amp; holidays</th></tr>
           </thead>
           <tbody>
-            <tr><td>On-Peak</td>  <td>11 AM – 5 PM</td> <td>5 PM – 9 PM</td> <td>—</td></tr>
-            <tr><td>Mid-Peak</td> <td>7–11 AM, 5–9 PM</td> <td>11 AM – 5 PM</td> <td>—</td></tr>
+            <tr><td>On-Peak</td>  <td>11 AM – 5 PM</td> <td>7–11 AM, 5–7 PM</td> <td>—</td></tr>
+            <tr><td>Mid-Peak</td> <td>7–11 AM, 5–7 PM</td> <td>11 AM – 5 PM</td> <td>—</td></tr>
             <tr><td>Off-Peak</td> <td>All other hours</td> <td>All other hours</td> <td>All day</td></tr>
           </tbody>
         </table>
         <p class="muted">
-          Prices are hardcoded from the latest published OEB rates. Ontario TOU rates
-          typically refresh twice a year — see the repo <code>README.md</code> for the
-          next refresh window.
+          Prices are hardcoded from the latest published OEB rates. The OEB sets
+          prices once a year, on November 1 — see the repo <code>README.md</code> for
+          the next refresh window.
         </p>
       </details>
     </section>
@@ -170,6 +170,6 @@
     <a href="https://github.com/JorgeQuijano/tou-now" target="_blank" rel="noopener">GitHub ↗</a>
   </footer>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=nov2026"></script>
 </body>
 </html>
