@@ -142,6 +142,8 @@ const tests = [
   [torontoDate(2027, 7,  6, 19, 0), 'off', 'Summer Tue 19:00 boundary'],
   [torontoDate(2027, 7,  6, 23,30), 'off', 'Summer Tue 23:30'],
   // Winter weekday (Tue Jan 12 2027)
+  [torontoDate(2027, 1,  4,  8, 0),'on',  'Regular winter Mon Jan 4 08:00'],
+  [torontoDate(2027, 1, 11,  8, 0),'on',  'Regular winter Mon Jan 11 08:00'],
   [torontoDate(2027, 1, 12,  6,30),'off', 'Winter Tue 06:30'],
   [torontoDate(2027, 1, 12,  7, 0),'on',  'Winter Tue 07:00 boundary'],
   [torontoDate(2027, 1, 12, 10,59),'on',  'Winter Tue 10:59'],

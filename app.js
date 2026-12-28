@@ -194,7 +194,8 @@ function currentPeriodFor(now) {
   // Build friendly label
   let label;
   if (nextAt >= 24) {
-    const tomorrow = new Date(date.getTime() + 24 * 3600 * 1000);
+    // Use the next Toronto calendar day at UTC noon to avoid DST shifts.
+    const tomorrow = new Date(Date.UTC(parts.year, parts.monthIndex, parts.day + 1, 12));
     const tParts = torontoParts(tomorrow);
     const tWk = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: TZ }).format(tomorrow);
     const tIsWeekend = tWk === 'Saturday' || tWk === 'Sunday';
@@ -203,13 +204,13 @@ function currentPeriodFor(now) {
     const tOnOrBeforeSummerEnd = (tM < SUMMER_LAST.month) || (tM === SUMMER_LAST.month && tD <= SUMMER_LAST.day);
     const tIsSummer = tAfterSummerStart && tOnOrBeforeSummerEnd;
     const tIsHoliday = isTOUHoliday(tParts.year, tParts.monthIndex, tParts.day);
-    const tSegs = buildDaySegments(tIsWeekend || tIsHoliday, tIsSummer);
-    const first = tSegs[0];
-    const nextName = PERIOD_LABEL[first.period];
-    if (first.period === 'off') {
+    const tIsAllOff = tIsWeekend || tIsHoliday;
+    const tSegs = buildDaySegments(tIsAllOff, tIsSummer);
+    if (tIsAllOff) {
       label = `Off-Peak all day next`;
     } else {
-      label = `Next: ${nextName} at 12:00 AM`;
+      const nextSeg = tSegs.find(s => s.period !== 'off');
+      label = `Next: ${PERIOD_LABEL[nextSeg.period]} at ${fmt12(nextSeg.start)}`;
     }
   } else {
     const nextSeg = segs.find(s => s.start === current.end);
@@ -401,7 +402,7 @@ function render() {
 
   // Day label
   const today = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: TZ }).format(now);
-  $('#chart-day').textContent = today;
+  $('#chart-day').textContent = info.isHoliday ? `${today} · Holiday pricing` : today;
 
   // 3-hour axis ticks: 12 AM, 3 AM, 6 AM, ..., 12 AM
   const axis = $('#chart-axis');
